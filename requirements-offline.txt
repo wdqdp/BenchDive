@@ -1,0 +1,7 @@
+# CPU inspection and unit tests only. Native collection uses the UniVTAC environment.
+numpy==1.26.0
+opencv-python-headless==4.11.0.86
+h5py==3.14.0
+imageio-ffmpeg==0.6.0
+pytest==8.4.2
+aiohttp>=3.11.11,<4

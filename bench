@@ -1,0 +1,15 @@
+#!/usr/bin/env bash
+# Use the Python environment activated on this host. All project sources are local.
+set -eo pipefail
+cd "$(dirname "${BASH_SOURCE[0]}")"
+export PYTHONNOUSERSITE=1 OPENBLAS_NUM_THREADS="${OPENBLAS_NUM_THREADS:-1}"
+export PYTHONPYCACHEPREFIX="${PYTHONPYCACHEPREFIX:-/tmp/benchdive-$UID/pycache}"
+export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/tmp/benchdive-$UID/xdg}"
+if [[ ! -d "$XDG_RUNTIME_DIR" ]]; then mkdir -p -m 700 "$XDG_RUNTIME_DIR"; fi
+if [[ $EUID = 0 ]]; then export OMNI_KIT_ALLOW_ROOT=1; fi
+python_bin="${BENCHDIVE_PYTHON:-$(command -v python || command -v python3)}"
+if [[ "${1:-}" == test ]]; then
+    shift
+    exec "$python_bin" -m pytest -p no:cacheprovider -q tests "$@"
+fi
+exec "$python_bin" -u -m mybench "$@"

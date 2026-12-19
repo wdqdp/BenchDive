@@ -1,0 +1,58 @@
+#usda 1.0
+(
+    defaultPrim = "Review"
+    metersPerUnit = 1
+    upAxis = "Z"
+)
+def Xform "Review"
+{
+    def Xform "Parcel" (
+        prepend references = @./cargo_center.usda@
+    )
+    {
+        double3 xformOp:translate = (-0.17, 0.0, 0.025)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+    def Xform "Empty_left" (
+        prepend references = @./rack_left.usda@
+    )
+    {
+        double3 xformOp:translate = (0.0, -0.158, 0.0795)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+    def Xform "Loaded_left" (
+        prepend references = @./rack_left.usda@
+    )
+    {
+        double3 xformOp:translate = (0.22, -0.221, 0.0795)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+    def Xform "Parcel_left" (
+        prepend references = @./cargo_left.usda@
+    )
+    {
+        double3 xformOp:translate = (0.22, -0.158, 0.1105)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+    def Xform "Empty_right" (
+        prepend references = @./rack_right.usda@
+    )
+    {
+        double3 xformOp:translate = (0.0, 0.158, 0.0795)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+    def Xform "Loaded_right" (
+        prepend references = @./rack_right.usda@
+    )
+    {
+        double3 xformOp:translate = (0.22, 0.221, 0.0795)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+    def Xform "Parcel_right" (
+        prepend references = @./cargo_right.usda@
+    )
+    {
+        double3 xformOp:translate = (0.22, 0.158, 0.1105)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+}

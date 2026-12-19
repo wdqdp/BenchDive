@@ -1,0 +1,15 @@
+*.sh text eol=lf
+bench text eol=lf
+*.py text eol=lf
+*.usd binary
+*.usdz binary
+*.usda -text
+*.png binary
+*.exr binary
+*.npz binary
+*.npy binary
+*.stl binary
+*.dae -text
+# Keep byte checksums stable on hosts with core.autocrlf.
+third_party/** -text
+assets/shelf-250/** -text

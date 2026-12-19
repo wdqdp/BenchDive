@@ -1,0 +1,209 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MyBench · 单侧挡板货架</title>
+<style>
+  :root {color-scheme:light dark;--background:Canvas;--foreground:CanvasText;--muted-foreground:CanvasText}
+  body {font:16px/1.6 system-ui,sans-serif;max-width:850px;margin:3vh auto;padding:0 12px}
+  .viz-row {display:flex;align-items:center;flex-wrap:wrap;gap:8px}
+  button,select {font:inherit;border-radius:6px;border:1px solid GrayText;background:Canvas;color:CanvasText;padding:6px 12px}
+  button[aria-pressed=true] {border-color:Highlight;background:Highlight;color:HighlightText}
+</style>
+<main id="shelf-model-250">
+  <div class="viz-row" role="group" aria-label="选择资产">
+    <button class="btn" type="button" data-part="left" aria-pressed="true">左挡板</button>
+    <button class="btn" type="button" data-part="right" aria-pressed="false">右挡板</button>
+    <button class="btn" type="button" data-part="cargo" aria-pressed="false">物块</button>
+  </div>
+  <svg class="model" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="单侧挡板货架与物块的立体示意"></svg>
+  <div class="viz-row controls">
+    <div class="viz-row" role="group" aria-label="观察方向">
+      <button type="button" class="btn" data-angle="iso" aria-pressed="true">立体</button>
+      <button type="button" class="btn" data-angle="front" aria-pressed="false">正视</button>
+      <button type="button" class="btn" data-angle="top" aria-pressed="false">俯视</button>
+    </div>
+    <div data-option="rack">
+      <label class="form-check"><input type="checkbox" checked class="form-check-input"><span class="form-check-label">放上物块</span></label>
+    </div>
+    <div data-option="cargo">
+      <select class="form-select" aria-label="物块重心标记">
+        <option value="-1">左重心</option>
+        <option value="0">中重心</option>
+        <option value="1">右重心</option>
+        <option value="2">无标记</option>
+      </select>
+    </div>
+  </div>
+  <hr>
+  <div class="tabular-nums" aria-live="polite" data-readout></div>
+</main>
+<style>
+  #shelf-model-250 .model {width:100%;display:block;touch-action:none;cursor:grab;user-select:none}
+  #shelf-model-250 .model:active {cursor:grabbing}
+  #shelf-model-250 .controls {justify-content:space-between}
+  #shelf-model-250 [data-readout] {line-height:1.75}
+  #shelf-model-250 [hidden] {display:none}
+  #shelf-model-250 {
+    --cargo-face:color-mix(in srgb, rgb(46,148,175) 93%, var(--foreground));
+    --deck-face:color-mix(in srgb, rgb(88,110,128) 92%, var(--foreground));
+    --mark-face:color-mix(in srgb, rgb(255,216,57) 96%, var(--foreground));
+  }
+</style>
+<script>
+(()=>{
+  const root=document.getElementById('shelf-model-250')
+  const get=s=>root.querySelector(s)
+  const all=s=>Array.from(root.querySelectorAll(s))
+  const svg=get('svg'), check=get('input')
+  const mark=get('[data-option="cargo"] select')
+  const text=get('[data-readout]')
+  let part='left',angle='iso',az=26,el=23
+  let pointer=null
+  const clamp=(v,lo,hi)=>Math.max(lo,Math.min(hi,v))
+  const rack=()=>part==='left'||part==='right'
+  const side=()=>part==='right'?1:-1
+  function preset(key){
+    angle=key
+    az=angle==='iso'?-side()*26:0
+    el=angle==='iso'?23:angle==='top'?90:0
+  }
+  function model(){
+    const parts=[]
+    function box(x,y,z,l,d,h,material){
+      parts.push({lo:[x-l/2,y-d/2,z],hi:[x+l/2,y+d/2,z+h],material})
+    }
+    if(rack()){
+      const s=side(), x=s*63
+      for(const u of [-60,60])for(const v of [-61.5,61.5])box(x+u,v,1,10,10,72.5,'deck')
+      box(x,0,73.5,130,133,12,'deck')
+      box(x+64*s,0,85.5,2,133,40,'deck')
+      if(!check.checked)return parts
+    }
+    const base=rack()?85.5:0
+    if(mark.value==='2'){
+      box(0,0,base,250,36,50,'cargo')
+    }else{
+      const m=Number(mark.value)*105, lo=m-6.5,hi=m+6.5
+      box((lo-125)/2,0,base,lo+125,36,50,'cargo')
+      box(m,0,base-.3,13,36.6,50.6,'mark')
+      box((hi+125)/2,0,base,125-hi,36,50,'cargo')
+    }
+    return parts
+  }
+  function redraw(){
+    const w=svg.clientWidth
+    if(!w)return
+    const h=Math.round(clamp(w*.51,216,369))
+    svg.setAttribute('height',h)
+    svg.setAttribute('viewBox',[0,0,w,h].join(' '))
+    const a=az*Math.PI/180,b=el*Math.PI/180
+    const c=Math.cos(a),s=Math.sin(a),t=Math.cos(b),u=Math.sin(b)
+    const view=[s*t,c*t,u]
+    const project=([x,y,z])=>[c*x-s*y,(s*x+c*y)*u-t*z]
+    const boxes=model()
+    // Order the disjoint boxes from far to near along their separating axis.
+    boxes.sort((p,q)=>{
+      for(const d of [2,0,1]){
+        if(Math.abs(view[d])<1e-7)continue
+        if(p.hi[d]<=q.lo[d])return -Math.sign(view[d])
+        if(q.hi[d]<=p.lo[d])return Math.sign(view[d])
+      }
+      return 0
+    })
+    let faces=[],xmin=Infinity,xmax=-Infinity,ymin=Infinity,ymax=-Infinity
+    for(const p of boxes){
+      for(let axis=0;axis<3;axis++){
+        if(Math.abs(view[axis])<1e-7)continue
+        const sign=view[axis]>0?1:-1
+        const points=[[0,0],[0,1],[1,1],[1,0]].map(pair=>{
+          const pt=[0,0,0]
+          pt[axis]=(sign>0?p.hi:p.lo)[axis]
+          pair.forEach((bit,j)=>{
+            const i=(axis+j+1)%3
+            pt[i]=(bit?p.hi:p.lo)[i]
+          })
+          const [x,y]=project(pt)
+          xmin=Math.min(x,xmin);xmax=Math.max(x,xmax)
+          ymin=Math.min(y,ymin);ymax=Math.max(y,ymax)
+          return [x,y]
+        })
+        const base='var(--'+p.material+'-face)'
+        const toward=axis===2?'var(--background)':'var(--foreground)'
+        const mix=axis===2?88:axis===0?78:97
+        const color='color-mix(in srgb, '+base+' '+mix+'%, '+toward+')'
+        faces.push({points,color})
+      }
+    }
+    const k=Math.min((w-42)/(xmax-xmin),(h-52)/(ymax-ymin))
+    const px=x=>w/2+k*(x-(xmin+xmax)/2)
+    const py=y=>h/2+k*(y-(ymin+ymax)/2)
+    const nodes=document.createDocumentFragment()
+    function draw(name,attrs,str){
+      const elem=document.createElementNS('http://www.w3.org/2000/svg',name)
+      for(const key in attrs)elem.setAttribute(key,attrs[key])
+      if(str)elem.textContent=str
+      nodes.append(elem)
+    }
+    for(const face of faces){
+      draw('polygon',{points:face.points.map(([x,y])=>px(x)+','+py(y)).join(' '),
+        fill:face.color,stroke:'color-mix(in srgb, var(--foreground) 20%, '+face.color+')',
+        'stroke-width':.65,'stroke-linejoin':'round'})
+    }
+    if(angle==='top'||angle==='front'){
+      const l=px(xmin),r=px(xmax),j=py(ymax)+12
+      const ends=rack()&&check.checked?[-125,125]:[xmin,xmax]
+      const p=px(ends[0]),q=px(ends[1])
+      draw('path',{d:'M'+p+' '+j+'H'+q+'M'+p+' '+(j-4)+'v8M'+q+' '+(j-4)+'v8',
+        stroke:'var(--muted-foreground)',fill:'none','stroke-width':1})
+      draw('text',{x:(l+r)/2,y:j+15,'text-anchor':'middle',fill:'var(--foreground)','font-size':12},Math.round(ends[1]-ends[0])+' mm')
+    }
+    svg.replaceChildren(nodes)
+  }
+  function refresh(){
+    all('button[data-part]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.part===part))
+    all('button[data-angle]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.angle===angle))
+    get('[data-option="rack"]').hidden=!rack()
+    get('[data-option="cargo"]').hidden=rack()&&!check.checked
+    let description
+    if(rack()){
+      description='架面 130 × 133 mm，厚 12 mm，'+(side()<0?'左':'右')+'挡板高 40 mm、厚 2 mm。'
+      if(check.checked){
+        const offset=Number(mark.value)
+        description+=offset===2?' 评测时隐藏重心标记。':' B 松手前的标称位置，重心投影在架面'+
+          (offset===0?'内 2 mm。':offset===side()?'内 107 mm。':'外 103 mm。')
+      }
+    }else{
+      const note={'-1':'重心距左端 20 mm','0':'重心居中','1':'重心距右端 20 mm','2':'评测外观'}
+      description='物块 · 250 × 36 × 50 mm，85 g。'+note[mark.value]+'。'
+    }
+    if(text.textContent!==description)text.textContent=description
+    svg.setAttribute('aria-label',description+' 可拖动旋转。')
+    redraw()
+  }
+  all('button[data-part]').forEach(b=>b.addEventListener('click',()=>{
+    part=b.dataset.part
+    if(angle==='iso')preset('iso')
+    refresh()
+  }))
+  all('button[data-angle]').forEach(b=>b.addEventListener('click',()=>{
+    preset(b.dataset.angle);refresh()
+  }))
+  for(const field of [check,mark])field.addEventListener('change',refresh)
+  svg.addEventListener('pointerdown',e=>{
+    if(pointer||e.button!==0)return
+    pointer={id:e.pointerId,x:e.clientX,y:e.clientY,az,el}
+    svg.setPointerCapture(e.pointerId)
+  })
+  svg.addEventListener('pointermove',e=>{
+    if(!pointer||pointer.id!==e.pointerId)return
+    az=(pointer.az-(e.clientX-pointer.x)*.55)%360
+    el=clamp(pointer.el+(e.clientY-pointer.y)*.42,0,90)
+    angle='custom';refresh()
+  })
+  svg.addEventListener('lostpointercapture',()=>{pointer=null})
+  refresh()
+  new ResizeObserver(redraw).observe(svg)
+})()
+</script>
+</html>

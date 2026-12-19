@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>BenchDive · 连接检查</title>
+<style>
+:root{font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;color:#142939;background:#f3f6f8}
+*{box-sizing:border-box}
+body{margin:auto;max-width:860px;padding:clamp(20px,6vw,68px) 20px 32px}
+header,.row,.line{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+header{margin-bottom:26px;color:#586d7c;font-size:14px}
+header b{color:#143449;font-size:22px;letter-spacing:-.7px}
+main{background:white;border:1px solid #dce5e9;box-shadow:0 10px 28px #18385109;border-radius:20px;padding:clamp(22px,5vw,42px)}
+h1{font-size:clamp(24px,4vw,32px);letter-spacing:-.5px;margin:0}
+h1:before{content:"";display:inline-block;vertical-align:middle;margin:0 16px 4px 4px;background:var(--signal);border-radius:50%;width:13px;height:13px;box-shadow:0 0 0 6px var(--halo)}
+body{--signal:#bc7c20;--halo:#fff0d7}
+body[data-state="ready"]{--signal:#078761;--halo:#d7f7ed}
+body[data-state="lost"]{--signal:#bc4933;--halo:#ffede6}
+p,footer{color:#526976;font-size:14px;line-height:1.7}
+.line{padding:18px 0;border-top:1px solid #e5ebef;font-size:15px}
+.line b{font-size:14px;font-weight:550}
+#rtt,#machine,#receipt{font:500 15px ui-monospace,monospace;overflow-wrap:anywhere}
+#rtt{color:var(--signal);font-size:19px}
+#note{margin:12px 0 26px}
+button{background:#143d55;border:none;color:#fff;font-family:inherit;font-size:16px;font-weight:600;cursor:pointer;padding:15px 24px;border-radius:10px}
+button:hover:enabled{background:#095c76}
+button:disabled{background:#dfe8ed;color:#546b79;cursor:default}
+button:focus-visible{outline:3px solid #01967c;outline-offset:3px}
+.test{margin-top:13px;background:#f3f7fa;border-radius:14px;padding:20px}
+.test small{display:block;margin-bottom:6px;color:#586d7c}
+footer{margin-top:18px;text-align:center}
+@media(max-width:580px){button{width:100%}.test{padding:15px}header{margin-bottom:18px}}
+</style>
+<header><b>BenchDive</b><span>Mac / 服务器连接检查</span></header>
+<main>
+  <div class="row"><h1 id="status" role="status">正在连接</h1><span id="rtt">— ms</span></div>
+  <p id="note">正在检查 HTTP 服务和 WebSocket 双向通信。</p>
+  <div class="line"><span>服务器</span><b id="machine">等待响应</b></div>
+  <div class="line"><span>HTTP 服务</span><b id="http">检查中</b></div>
+  <div class="line"><span>WebSocket</span><b id="ws">等待连接</b></div>
+  <div class="row test">
+    <div><small>服务器回执</small><span id="receipt" role="status">尚未发送</span></div>
+    <button id="send" type="button" disabled>发送测试信号</button>
+  </div>
+  <noscript>请在浏览器中启用 JavaScript。</noscript>
+</main>
+<footer>仅测试通信，不启动仿真，不会移动机械臂。</footer>
+<script>
+const el = id => document.getElementById(id);
+const send = el('send');
+let seq = 0;
+function state(mode, title, note) {
+  document.body.dataset.state = mode;
+  el('status').textContent = title;
+  el('note').textContent = note;
+  send.disabled = mode !== 'ready';
+}
+async function connect() {
+  state('connecting', '正在连接', '正在检查 HTTP 服务和 WebSocket 双向通信。');
+  el('http').textContent = '检查中';
+  el('receipt').textContent = '尚未发送';
+  el('ws').textContent = '等待连接';
+  el('machine').textContent = '等待响应';
+  el('rtt').textContent = '— ms';
+  let socket, pending, timer, stopped = false, health;
+  const controller = new AbortController();
+  function lost() {
+    if (stopped) return;
+    stopped = true;
+    clearTimeout(timer);
+    controller.abort();
+    if (socket) socket.close();
+    if (pending?.type === 'test') el('receipt').textContent = '未收到回执';
+    el('http').textContent = health ? '上次检查通过' : '连接失败';
+    el('ws').textContent = '未连接';
+    el('rtt').textContent = '— ms';
+    state('lost', '连接已断开', '请检查 SSH 隧道和服务器进程。3 秒后自动重试。');
+    setTimeout(connect, 3000);
+  }
+  function transmit(type) {
+    if (stopped || socket.readyState !== WebSocket.OPEN) return lost();
+    clearTimeout(timer);
+    pending = {seq: ++seq, type, start: performance.now()};
+    if (type === 'test') {
+      send.disabled = true;
+      el('receipt').textContent = '等待服务器回执';
+    }
+    socket.send(JSON.stringify({type, seq}));
+    timer = setTimeout(lost, 6000);
+  }
+  timer = setTimeout(lost, 6000);
+  try {
+    const res = await fetch('/health', {cache:'no-store', signal: controller.signal});
+    if (!res.ok) throw Error();
+    const data = await res.json();
+    if (stopped) return;
+    if (data.service !== 'mybench-link' || !data.instance || !data.server) throw Error();
+    health = data;
+    el('machine').textContent = health.server + ' · ' + health.instance;
+    el('http').textContent = '已通过';
+    socket = new WebSocket('ws://' + location.host + '/ws');
+    socket.onerror = socket.onclose = lost;
+    socket.onopen = () => transmit('ping');
+    socket.onmessage = event => {
+      if (stopped || !pending) return;
+      let msg;
+      try { msg = JSON.parse(event.data); } catch { return lost(); }
+      if (msg?.instance !== health.instance) return lost();
+      if (msg.seq !== pending.seq) return; // A manual test can supersede a heartbeat.
+      const manual = pending.type === 'test';
+      if (msg.type !== (manual ? 'receipt' : 'pong') || (manual && !msg.receipt)) return lost();
+      clearTimeout(timer);
+      el('rtt').textContent = Math.round(performance.now() - pending.start) + ' ms';
+      el('ws').textContent = '已收到服务器响应';
+      if (manual) el('receipt').textContent = msg.receipt + ' · ' + new Date().toLocaleTimeString();
+      pending = null;
+      state('ready', '双向通信正常', '右上角显示最近一次往返延迟。点击下方按钮，获取服务器回执。');
+      send.onclick = () => transmit('test');
+      timer = setTimeout(() => transmit('ping'), 3000);
+    };
+  } catch { lost(); }
+}
+connect();
+</script>
+</html>

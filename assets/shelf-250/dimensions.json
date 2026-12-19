@@ -1,0 +1,84 @@
+{
+  "asset_version": 2,
+  "coordinates": "XYZ = depth, length (left to right), height. All dimensions below in mm.",
+  "cargo": {
+    "mass_g": 85.0,
+    "density_kg_m3": 2172.2222222222244,
+    "effective_skin_mm": 0.072686,
+    "insert_mm": 20.0,
+    "end_to_com_mm": 20.0,
+    "visual_mark_width_mm": 13.0
+  },
+  "shelf": {
+    "deck_xyz_mm": [
+      133.0,
+      130.0,
+      12.0
+    ],
+    "surface_above_table_mm": 85.5,
+    "stop_thickness_mm": 2.0,
+    "stop_height_mm": 40.0,
+    "clearance_at_nominal_pose_mm": 1.0,
+    "center_support_margin_mm": 2.0
+  },
+  "meshes": {
+    "cargo_left": {
+      "bounds_xyz_mm": [
+        36.0,
+        250.0,
+        50.0
+      ],
+      "tets": 354,
+      "mass_g": 85.0,
+      "com_xyz_mm": [
+        0.0,
+        -105.0,
+        0.0
+      ]
+    },
+    "cargo_center": {
+      "bounds_xyz_mm": [
+        36.0,
+        250.0,
+        50.0
+      ],
+      "tets": 354,
+      "mass_g": 85.0,
+      "com_xyz_mm": [
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    "cargo_right": {
+      "bounds_xyz_mm": [
+        36.0,
+        250.0,
+        50.0
+      ],
+      "tets": 354,
+      "mass_g": 85.0,
+      "com_xyz_mm": [
+        0.0,
+        105.0,
+        0.0
+      ]
+    },
+    "rack_left": {
+      "bounds_xyz_mm": [
+        133.0,
+        130.0,
+        124.5
+      ],
+      "tets": 126
+    },
+    "rack_right": {
+      "bounds_xyz_mm": [
+        133.0,
+        130.0,
+        124.5
+      ],
+      "tets": 126
+    }
+  }
+}
