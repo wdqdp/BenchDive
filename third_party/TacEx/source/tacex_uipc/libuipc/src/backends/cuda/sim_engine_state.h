@@ -14,5 +14,6 @@ enum class SimEngineState
     SolveGlobalLinearSystem,
     LineSearch,
     UpdateVelocity,
+    Recovered,
 };
 }

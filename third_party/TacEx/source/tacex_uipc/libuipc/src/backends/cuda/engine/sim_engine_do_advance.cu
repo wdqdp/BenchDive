@@ -234,6 +234,7 @@ void SimEngine::do_advance()
     {
         Timer timer{"Pipeline"};
 
+        const bool recovered = m_state == SimEngineState::Recovered;
         ++m_current_frame;
 
         logger::info(R"(>>> Begin Frame: {})", m_current_frame);
@@ -261,13 +262,17 @@ void SimEngine::do_advance()
         // Simulation:
         {
             Timer timer{"Simulation"};
-            // 1. Record Friction Candidates at the beginning of the frame
-            record_friction_candidates();
+            // Recovery restores positions and velocities. The previous contact
+            // pairs still belong to the discarded scene until detection runs.
+            if(!recovered)
+                record_friction_candidates();
             m_global_vertex_manager->update_attributes();
             m_global_vertex_manager->record_prev_positions();
 
             // 2. Adaptive Parameter Calculation
             detect_dcd_candidates();
+            if(recovered)
+                record_friction_candidates();
             compute_adaptive_kappa();
 
             // 3. Predict Motion => x_tilde = x + v * dt

@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>BenchDive · 任务 {{task}} 演示</title>
+<style>
+*{box-sizing:border-box}
+:root{color:#153538;background:#f2f6f5;--green:#087866;font:16px/1.65 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif}
+body{margin:0 auto;padding:clamp(14px,3vh,36px) 3vw;max-width:1600px}
+header,.controls,.status,footer{display:flex;align-items:center;gap:16px}
+header,.controls,footer{justify-content:space-between}
+header{padding-bottom:16px;border-bottom:1px solid #d7e4e1}
+strong{font-size:23px;letter-spacing:-.7px}
+strong:before{content:"";display:inline-block;width:15px;height:15px;border:5px solid var(--green);border-top-color:transparent;transform:rotate(-45deg);border-radius:45%;vertical-align:-4px;margin-right:10px}
+.status,footer{color:#526b6d;font-size:15px}
+.status{justify-content:space-between;margin:clamp(16px,3vh,36px) 0 12px}
+h1{margin:0;font-size:clamp(21px,2vw,28px);color:#153538}
+main{display:grid;grid-template-columns:minmax(0,2.1fr) minmax(320px,1fr);gap:clamp(16px,2vw,32px)}
+video{display:block;width:100%;aspect-ratio:16/9;max-height:calc(100dvh - 315px);background:#10272f;border-radius:14px}
+aside{background:white;border:1px solid #dce5e2;border-radius:14px;padding:clamp(16px,1.7vw,30px);align-self:start}
+h2{font-size:16px;color:var(--green);margin:0 0 7px}
+p+h2{border-top:1px solid #dce5e2;padding-top:18px;margin-top:18px}
+p{margin:0}
+#goal{font-size:clamp(17px,1.4vw,21px);line-height:1.55;font-weight:600}
+#caption{color:#405f60}
+button{padding:10px 18px;color:#075d50;background:white;border:1px solid #cfded9;font-weight:550;line-height:1.4;font-family:inherit;font-size:15px;border-radius:9px;cursor:pointer;white-space:nowrap}
+button:hover:enabled{background:#e0f4ed}
+button:disabled{opacity:.45;cursor:default}
+#start{background:var(--green);color:white;font-size:17px;font-weight:600;padding:12px 25px}
+#start:hover:enabled{background:#075d50}
+.controls{margin-top:12px;justify-content:flex-start;gap:10px}
+#play{min-width:96px}
+#timer{font-size:14px;color:#526b6d;font-variant-numeric:tabular-nums;margin-left:auto}
+footer{margin-top:20px}
+#simulation{display:flex;align-items:center;gap:7px;margin-left:auto;font-size:14px;color:#806023}
+#simulation:before{content:"";width:8px;height:8px;border-radius:50%;background:currentColor}
+#simulation[data-state=ready]{color:var(--green)}
+#simulation[data-state=failed]{color:#993922}
+@media(max-height:720px){body{font-size:15px;padding:12px 2vw}.status{margin:12px 0}header{padding-bottom:10px}video{max-height:calc(100dvh - 260px)}footer{margin-top:12px}p+h2{margin-top:12px;padding-top:12px}}
+@media(max-width:860px){main{grid-template-columns:1fr}video{max-height:none}aside{padding:14px}footer{flex-wrap:wrap}#simulation{margin-left:0}}
+@media(max-width:530px){button{padding:8px;font-size:14px}.status,footer{font-size:13px}#timer{font-size:12px}}
+</style>
+<header><strong>BenchDive</strong>
+<form action="/back" method="post"><input type="hidden" name="token" value="{{token}}"><button>返回任务选择</button></form>
+</header>
+<div class="status"><h1 id="title"></h1><span>任务 {{task}}　·　{{mode}}　·　测试 {{trials}} 次</span></div>
+<main>
+<section>
+<video id="video" playsinline muted preload="auto" aria-label="操作演示"></video>
+<div class="controls">
+<button id="play" type="button">播放演示</button>
+<button id="replay" type="button">重播本段</button>
+<span id="timer"></span>
+</div>
+</section>
+<aside aria-live="polite"><h2>演示目标</h2><p id="goal"></p>{{description}}</aside>
+</main>
+<footer>
+<span id="progress" role="status"></span>
+<span id="simulation" role="status">仿真正在后台加载</span>
+<form action="/start" method="post"><input type="hidden" name="token" value="{{token}}"><button id="start" disabled>开始测试 →</button></form>
+</footer>
+<script>
+const clips={{clips}};
+const el=id=>document.getElementById(id);
+const player=el('video'), play=el('play'), start=el('start');
+const simulation=el('simulation');
+const statuses={loading:'仿真正在后台加载',ready:'仿真已就绪',recovering:'仿真正在自动恢复',
+  expired:'开始测试时重新加载仿真',failed:'仿真加载失败，请返回重试'};
+async function checkSimulation(){
+  try{
+    const response=await fetch('/demo/{{token}}/status',{cache:'no-store'});
+    if(response.status===404) return;
+    if(!response.ok) throw Error();
+    const {status}=await response.json();
+    if(status!==simulation.dataset.state){
+      simulation.dataset.state=status;
+      simulation.textContent=statuses[status];
+    }
+    if(status==='failed' || status==='expired') return;
+  }catch{
+    simulation.dataset.state='';
+    simulation.textContent='正在重新连接仿真服务';
+  }
+  setTimeout(checkSimulation,simulation.dataset.state==='ready'?5000:1200);
+}
+let index=0;
+function run(){
+  player.play().catch(()=>{play.textContent='继续播放'});
+}
+function load(i){
+  index=i;
+  const clip=clips[i];
+  el('title').textContent='演示 '+clip.label+'　·　'+(i+1)+' / '+clips.length;
+  el('goal').textContent=clip.goal;
+  if (clip.description) el('caption').textContent=clip.description;
+  el('timer').textContent='';
+  el('progress').textContent=start.disabled?'看完全部演示后可开始测试。':'演示已看完，可以开始测试。';
+  player.src='/demo/{{token}}/'+i+'.mp4';
+  run();
+}
+player.onplaying=()=>{play.textContent='暂停'};
+player.onpause=()=>{if(!player.ended) play.textContent='继续播放'};
+player.ontimeupdate=()=>{
+  if(Number.isFinite(player.duration)) el('timer').textContent=player.currentTime.toFixed(1)+' / '+player.duration.toFixed(1)+' s';
+};
+player.onerror=()=>{el('progress').textContent='无法播放，请重新加载页面。'};
+player.onended=()=>{
+  if(index+1<clips.length) return load(index+1);
+  start.disabled=false;
+  play.textContent='全部重播';
+  el('progress').textContent='演示已看完，可以开始测试。';
+};
+play.onclick=()=>{
+  if(player.ended) load(0);
+  else if(player.paused) run();
+  else player.pause();
+};
+el('replay').onclick=()=>{player.currentTime=0;run()};
+window.onpageshow=e=>{if(e.persisted) location.replace('/')};
+load(0);
+checkSimulation();
+</script>
+</html>

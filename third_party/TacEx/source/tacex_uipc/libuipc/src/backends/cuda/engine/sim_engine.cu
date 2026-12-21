@@ -162,6 +162,7 @@ void SimEngine::do_apply_recover(RecoverInfo& info)
 {
     // If success, set the current frame to the recovered frame
     m_current_frame = info.frame();
+    m_state = SimEngineState::Recovered;
 }
 
 void SimEngine::do_clear_recover(RecoverInfo& info)

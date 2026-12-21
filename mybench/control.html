@@ -1,0 +1,397 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>BenchDive · 机械臂控制</title>
+<style>
+*{box-sizing:border-box}
+:root{font:15px -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;color:#153538;background:#f0f4f3;--gap:clamp(8px,1.4vh,16px);--green:#087866}
+body{margin:0 auto;padding:var(--gap) 2vw;max-width:1600px}
+header,.row,.stats,.step,.brand{display:flex;align-items:center;gap:14px}
+.row,header{justify-content:space-between}
+.brand{font-size:22px;font-weight:740;letter-spacing:-.7px;gap:9px}
+.logo{width:25px;height:25px;border:6px solid var(--green);border-top-color:transparent;transform:rotate(-45deg);border-radius:45%}
+.stats{color:#577072;font-size:14px}
+b{color:#153538;font-variant-numeric:tabular-nums}
+#status{font-weight:600;color:#926010;background:#fff0cc;border-radius:20px;padding:6px 14px}
+#status:before{content:"";display:inline-block;border-radius:50%;height:8px;width:8px;background:currentColor;margin-right:7px}
+body[data-status="ready"] #status{color:var(--green);background:#d3ede4}
+body[data-status="failed"] #status,#feedback.error{color:#a23922}
+.instructions{margin:var(--gap) 0;display:grid;gap:6px}
+.instructions>div:not([hidden]){display:grid;grid-template-columns:auto 1fr;gap:12px;align-items:baseline}
+.instructions b{font-size:14px;color:var(--green);white-space:nowrap}
+h1{font-size:clamp(16px,1.45vw,21px);margin:0;line-height:1.45;font-weight:600}
+#hint{margin:0;color:#385858;font-size:clamp(14px,1.07vw,16px);white-space:pre-line;line-height:1.5}
+.views{position:relative}
+#loading:not([hidden]){display:grid;position:absolute;inset:0;align-content:center;justify-items:center;gap:15px;color:#fff;background:#162f34;border-radius:12px;text-align:center}
+#loading:before{content:"";width:28px;height:28px;border-radius:50%;border:3px solid #507074;border-top-color:#8cedd5;animation:turn 1s linear infinite}
+body[data-status=failed] #loading:before{display:none}
+@keyframes turn{to{transform:rotate(360deg)}}
+.views,.controls,.buttons,.cameras,#fingers{display:grid;gap:var(--gap)}
+.views,.cameras,#fingers,figure{min-width:0;min-height:0}
+.cameras{grid-template-columns:4fr 3fr}
+figure{position:relative;margin:0;background:#172c30;border-radius:12px;overflow:hidden}
+img,canvas{width:100%;height:100%;min-height:0;display:block;object-fit:contain}
+figcaption{position:absolute;top:9px;left:10px;background:#102729da;border-radius:5px;padding:5px 9px;color:white;font-size:13px}
+#fingers{grid-template-columns:repeat(4,1fr);gap:7px}
+#fingers:empty{display:none}
+#fingers figure{display:grid;grid-template-rows:25px minmax(0,1fr);background:#10272f}
+#fingers figcaption{position:static;line-height:25px;padding:0 10px;background:#203e44;border-radius:0;color:#f4faf8}
+#legend{margin-right:16px;font-size:13px}
+#legend i{display:inline-block;width:9px;height:9px;border-radius:50%;background:#95b6ca;margin:0 5px 0 12px}
+#legend i:last-of-type{background:#ffbd52}
+.row{min-height:36px;color:#526b6d;font-size:14px}
+#feedback{font-weight:550;color:#24575a}
+#home{font-size:clamp(13px,1.1vw,16px);white-space:normal;padding:0 5px;color:#075d50}
+.controls{grid-template-columns:1.35fr 1.05fr 1.1fr}
+section{background:#fff;border:1px solid #dce5e2;border-radius:13px;padding:clamp(10px,1.7vh,18px);min-width:0}
+h2{display:flex;align-items:center;height:30px;font-size:16px;margin:0 0 10px;justify-content:space-between;white-space:nowrap}
+small{font-size:13px;font-weight:400;color:#587375}
+.buttons{grid-template-columns:repeat(3,1fr);gap:7px;grid-auto-rows:clamp(36px,5.8vh,54px)}
+button{border-radius:8px;border:1px solid #d3dfdd;background:#f5f8f7;color:#153538;font-family:inherit;font-size:15px;font-weight:550;cursor:pointer;white-space:nowrap;padding:0 4px;touch-action:manipulation}
+button:hover:enabled{background:#e0f4ed;border-color:#64b5a6}
+button:active:enabled{transform:translateY(1px)}
+button:focus-visible{outline:3px solid #e7a83b}
+button:disabled{cursor:default;opacity:.54}
+.controls section:first-child{container-type:inline-size}
+.controls section:first-child h2{height:auto;flex-wrap:wrap;gap:6px}
+.step{gap:3px}
+.step small{margin-right:5px;line-height:1.15;text-align:right}
+.step small span::before{content:" · "}
+@container (max-width:360px){
+  .step small{text-align:left}
+  .step small span{display:block}
+  .step small span::before{content:none}
+}
+.step button{font-size:14px;width:clamp(31px,3vw,42px);height:30px}
+.step button[aria-pressed="true"],button.finish{background:var(--green);border-color:var(--green);color:white}
+button.finish:hover:enabled,.step button[aria-pressed="true"]:hover:enabled{background:#075d50}
+.grip{grid-template-columns:1fr 1.3fr}
+.wide{grid-column:1/-1}
+.pad{grid-template-columns:repeat(4,1fr);grid-template-rows:repeat(6,1fr)}
+.pad button[data-action=forward]{grid-area:1/2/3}
+.pad button[data-action=back]{grid-area:5/2/7}
+.pad button[data-action=left]{grid-area:3/1/5}
+.pad button[data-action=right]{grid-area:3/3/5}
+.pad button[data-action=up]{grid-area:1/4/4}
+.pad button[data-action=down]{grid-area:4/4/7}
+.pad span{grid-area:3/2/5;align-self:center;text-align:center;color:#637e80;font-size:13px}
+
+.rot{grid-template-columns:1fr 1fr}
+.rot button:nth-child(5){grid-column:1/-1}
+.rot button{font-size:14px}
+.controls{--key:clamp(35px,5.4vh,55px)}
+.pad{height:calc(var(--key)*3 + 14px)}
+.rot{grid-auto-rows:var(--key)}
+.grip{grid-auto-rows:calc((var(--key)*3 + 7px)/2)}
+@media(min-width:941px){
+  body{display:grid;grid-template-rows:auto minmax(0,1fr);height:100vh;height:100dvh;min-height:560px;max-height:1140px}
+  main{display:grid;grid-template-rows:auto minmax(0,1fr) auto auto}
+  .views.touch{grid-template-rows:1.45fr 1fr}
+  .touch .cameras{grid-template-columns:1fr 1fr}
+}
+@media(min-width:941px) and (min-aspect-ratio:8/5) and (max-height:849px){
+  .views.touch{grid-template-columns:1.95fr 1fr;grid-template-rows:1fr}
+  .touch .cameras{grid-template-columns:1.25fr 1fr}
+  #fingers{grid-template-columns:1fr 1fr;grid-template-rows:1fr 1fr}
+}
+@media(max-width:940px){
+  body{padding:10px}
+  .cameras figure{aspect-ratio:16/9;align-self:center}
+  #fingers figure{aspect-ratio:1.12}
+  .row{flex-wrap:wrap;gap:4px}
+  .controls{grid-template-columns:1fr 1fr}
+  .controls section:last-child{grid-column:1/-1}
+  .grip{grid-template-columns:repeat(4,1fr)}
+  .grip .wide{grid-column:auto}
+  .stats{gap:7px;font-size:13px}
+}
+@media(max-width:630px){
+  header,.row{align-items:flex-start;flex-direction:column;gap:5px}
+  .row{margin:8px 0}
+  .stats{flex-wrap:wrap}
+  .controls,.cameras{grid-template-columns:1fr}
+  .instructions>div:not([hidden]){display:block}
+  .instructions b{line-height:2}
+  .grip,#fingers{grid-template-columns:1fr 1fr}
+  #legend:not([hidden]){display:block;margin:0}
+}
+</style>
+<header>
+  <div class="brand"><span class="logo"></span>BenchDive</div>
+  <div class="stats"><b id="trial" hidden></b><span id="link">正在连接</span><span>动作 <b id="count">0</b></span>
+    <span>控制帧 <b id="frame">0</b></span><span>仿真 <b id="time">0.00</b> s</span>
+    <span role="status" id="status">同步中</span></div>
+</header>
+<main>
+<div class="instructions">
+  <div><b>任务目标</b><h1 id="prompt">正在同步场景…</h1></div>
+  <div id="hint-row" hidden><b>文字提示</b><p id="hint"></p></div>
+</div>
+<div class="views" id="views">
+  <div class="cameras">
+    <figure><img id="head" alt="主相机"><figcaption>主视角</figcaption></figure>
+    <figure><img id="wrist" alt="腕部相机"><figcaption>腕部</figcaption></figure>
+  </div>
+  <div id="fingers"></div>
+  <div id="loading" role="status">正在连接仿真服务…</div>
+</div>
+<div class="row">
+  <span id="feedback" role="status">等待初始画面</span>
+  <span><span id="legend" hidden><i></i>参考点<i></i>当前点（位移放大 <b id="scale"></b> 倍）</span>等待操作时仿真暂停</span>
+</div>
+<div class="controls">
+  <section>
+    <h2>末端平移
+      <span class="step" id="step" role="group" aria-label="平移步长，单位为毫米">
+        <small>步长<span>每次移动 <b id="step-value"></b> mm</span></small>
+      </span>
+    </h2>
+    <div class="buttons pad" id="translation"><span>主视角</span></div>
+  </section>
+  <section>
+    <h2>水平旋转 <small>俯视方向</small></h2>
+    <div class="buttons rot" id="rotation"></div>
+  </section>
+  <section>
+    <h2>夹爪与回合</h2>
+    <div class="buttons grip" id="gripper"></div>
+  </section>
+</div>
+</main>
+<script>
+const el = id => document.getElementById(id);
+const labels = {}, buttons = [], steps = [];
+let socket, current, step=10;
+function setStatus(mode, text) {
+  document.body.dataset.status=mode;
+  el('status').textContent=text;
+  for (const b of buttons) b.disabled=mode!=='ready';
+  home.disabled=!['ready','finished','failed'].includes(mode);
+  again.disabled=!['finished','restart_failed'].includes(mode);
+}
+function button(group, label, click) {
+  const b=document.createElement('button');
+  b.textContent=label;
+  b.disabled=true;
+  b.onclick=click;
+  el(group).append(b);
+  buttons.push(b);
+  return b;
+}
+function select(n) {
+  step=n;
+  el('step-value').textContent=n;
+  steps.forEach(b=>b.setAttribute('aria-pressed',Number(b.textContent)===n));
+}
+for (const n of [50,10,2,1]) steps.push(button('step',n,()=>select(n)));
+select(step);
+function bind(group, action, label, amount=0) {
+  labels[action+'_'+amount]=label;
+  const b=button(group,label,()=>{
+    if (document.body.dataset.status!=='ready'||socket.readyState!==WebSocket.OPEN) return;
+    setStatus('busy','执行中');
+    el('feedback').className='';
+    el('feedback').textContent='正在执行 '+label;
+    const {round,frame,seq}=current;
+    socket.send(JSON.stringify({round,frame,seq,action,amount:group==='translation'?step:amount}));
+  });
+  b.dataset.action=action;
+  return b;
+}
+for (const [key,text] of Object.entries({forward:'↑ 前',back:'↓ 后',left:'← 左',right:'右 →',up:'上升',down:'下降'}))
+  bind('translation',key,text);
+for (const n of [15,90]) {
+  bind('rotation','ccw','↶ 逆时针 '+n+'°',n);
+  bind('rotation','cw','↷ 顺时针 '+n+'°',n);
+}
+bind('rotation','turn','旋转 180°',180);
+bind('gripper','close','闭合夹爪');
+bind('gripper','open','张开夹爪');
+const finish=bind('gripper','finish','完成任务');
+finish.className='wide finish';
+const home=button('gripper','保存并返回任务选择',()=>endRound('home'));
+home.id='home';
+home.hidden=true;
+const again=button('gripper','开始新一轮测试',()=>endRound('new_round'));
+again.id='new-round';
+again.className='wide finish';
+again.hidden=true;
+function endRound(action) {
+  if (socket.readyState!==WebSocket.OPEN) return;
+  const {round,frame,seq}=current;
+  const save=action==='home' && current.status==='ready';
+  setStatus('restarting',save?'保存中':'准备中');
+  el('feedback').textContent=save?'正在提交并保存本次测试':'正在切换页面，请稍候';
+  socket.send(JSON.stringify({round,frame,seq,action,amount:0}));
+}
+
+const magnification=4;
+el('scale').textContent=magnification;
+function markerMap(markers) {
+  // Same padded 400 × 300 sensor coordinates for both fingers and every round.
+  const canvas=document.createElement('canvas');
+  canvas.width=800;
+  canvas.height=600;
+  const ctx=canvas.getContext('2d');
+  ctx.scale(2,2);
+  ctx.translate(40,30);
+  function dot(x,y,r,color) {
+    ctx.fillStyle=color;
+    ctx.beginPath();
+    ctx.arc(x,y,r,0,2*Math.PI);
+    ctx.fill();
+  }
+  ctx.lineWidth=3;
+  ctx.strokeStyle='#56dec8';
+  for (const [u,v,du,dv] of markers) {
+    const dx=du*magnification, dy=dv*magnification;
+    const x=u+dx, y=v+dy, length=Math.hypot(dx,dy);
+    if (length>0) {
+      ctx.beginPath();
+      ctx.moveTo(u,v);
+      ctx.lineTo(x,y);
+      const k=Math.min(.38,10/length);
+      ctx.moveTo(x-k*(dx+.52*dy), y-k*(dy-.52*dx));
+      ctx.lineTo(x,y);
+      ctx.lineTo(x-k*(dx-.52*dy), y-k*(dy+.52*dx));
+      ctx.stroke();
+    }
+    dot(u,v,5,'#95b6ca');
+    dot(x,y,3.6,'#ffbd52');
+  }
+  return canvas;
+}
+async function photo(src, label, format='jpeg') {
+  const image=new Image();
+  image.alt=label;
+  image.src='data:image/'+format+';base64,'+src;
+  await image.decode();
+  return image;
+}
+function panel(label, content) {
+  const figure=document.createElement('figure');
+  const caption=document.createElement('figcaption');
+  caption.textContent=label;
+  figure.append(caption,content);
+  return figure;
+}
+async function fingerViews(tactile) {
+  if (!tactile) return [];
+  const pairs=await Promise.all([['left','左指'],['right','右指']].map(async ([side,label])=>{
+    const {rgb,marker_2d}=tactile[side];
+    const image=await photo(rgb,label+'触觉','png');
+    return [panel(label+' · 带标记触觉',image),panel(label+' · 标记点位移',markerMap(marker_2d))];
+  }));
+  return pairs.flat();
+}
+function actionName({action,amount}) {
+  return labels[action+'_'+amount] || labels[action+'_0']+' '+amount+' mm';
+}
+async function update(ws, data) {
+  if (ws!==socket || ws.readyState!==WebSocket.OPEN) return;
+  if (data.type==='busy') return setStatus('busy','执行中');
+  if (data.status==='busy') setStatus('busy','执行中');
+  else if (document.body.dataset.status!=='busy') setStatus('sync','同步中');
+  if (current?.round!==data.round) {
+    select(10);
+    el('trial').hidden=!data.trial;
+    if (data.trial) {
+      const {mode,task,number,total}=data.trial;
+      el('trial').textContent=mode+' · 任务 '+task+' · 第 '+number+' / '+total+' 次';
+    }
+    el('prompt').textContent=data.prompt;
+    el('hint-row').hidden=!data.hint;
+    el('hint').textContent=data.hint || '';
+    home.hidden=!data.trial;
+    finish.classList.toggle('wide',!data.trial);
+  }
+  if (!data.images) {
+    current=data;
+    el('loading').hidden=false;
+    el('frame').textContent=el('count').textContent='0';
+    el('time').textContent='0.00';
+    const failed=data.status==='failed', recovering=data.status==='recovering';
+    const number=data.trial.number;
+    el('loading').textContent=failed?'仿真启动失败，请返回任务选择重试。':recovering
+      ? '仿真进程正在恢复，保留当前题目（'+data.recovery.attempt+' / '+data.recovery.limit+'）'
+      : number>1?'第 '+(number-1)+' 次测试已保存，正在加载第 '+number+' 次测试…'
+      : '正在加载场景，首次启动仿真约需一分钟…';
+    el('feedback').textContent=failed?'本次测试未开始':'正在等待首帧';
+    home.textContent=failed?'返回任务选择':'保存并返回任务选择';
+    setStatus(data.status,failed?'未启动':recovering?'恢复中':'加载中');
+    return;
+  }
+  // Build the entire next snapshot off-screen, then publish it in one JS turn.
+  const {head,wrist,tactile}=data.images;
+  const [mainImage,wristImage,fingers]=await Promise.all([
+    photo(head,'主相机'), photo(wrist,'腕部相机'), fingerViews(tactile)
+  ]);
+  if (data.progress && !document.hidden) await new Promise(requestAnimationFrame);
+  if (ws!==socket || ws.readyState!==WebSocket.OPEN) return;
+  mainImage.id='head';
+  wristImage.id='wrist';
+  el('head').replaceWith(mainImage);
+  el('wrist').replaceWith(wristImage);
+  el('fingers').replaceChildren(...fingers);
+  el('loading').hidden=true;
+  el('views').classList.toggle('touch',!!tactile);
+  el('legend').hidden=!tactile;
+  current=data;
+  el('frame').textContent=data.frame;
+  el('count').textContent=data.count;
+  el('time').textContent=(data.frame/30).toFixed(2);
+  const last=data.status==='busy' ? null : data.last;
+  const error=data.rejected || last?.frames===0 || ['failed','restart_failed'].includes(data.status);
+  let message=data.tip || '等待操作';
+  if (data.progress) {
+    const {index,total}=data.progress;
+    message=actionName(data.progress)+' · 执行中 '+index+' / '+total+' 帧';
+  } else if (data.status==='busy') {
+    message='动作执行中，正在同步画面';
+  } else if (last) {
+    const {frames}=last;
+    const name=actionName(last);
+    message=frames ? name+' · 已执行 '+frames+' 帧' : name+' · 超出可达范围，未执行';
+  }
+  if (data.rejected) message='指令已过期或无效，已同步当前状态';
+  const retry=data.status==='restart_failed';
+  const completed=data.status==='finished';
+  finish.hidden=!data.trial && (completed || retry || data.status==='restarting');
+  again.hidden=!finish.hidden;
+  again.textContent=retry?'重试新一轮测试':data.status==='restarting'?'正在准备新一轮…':'开始新一轮测试';
+  home.textContent=completed || data.status==='failed'?'返回任务选择':'保存并返回任务选择';
+  if (completed) message=data.trial?'本轮 '+data.trial.total+' 次测试已全部保存，可返回任务选择。':'本题已提交。开始新一轮将恢复本题初始场景。';
+  if (data.status==='restarting') message='正在准备新一轮测试，请稍候';
+  if (retry) message='新一轮初始化失败，请重试或检查服务器日志';
+  if (data.status==='failed') message='仿真异常，无法确认保存状态，请检查服务器日志';
+  el('feedback').className=error?'error':'';
+  el('feedback').textContent=message;
+  setStatus(data.status, {ready:'就绪',busy:'执行中',loading:'换题中',recovering:'恢复中',finished:'已完成',restarting:'准备中',restart_failed:'准备失败',failed:'已停止'}[data.status]);
+}
+function connect() {
+  const ws=socket=new WebSocket('ws://'+location.host+'/ws');
+  // Decode frames in order. A slow decode must not overwrite a newer frame
+  // or unlock the controls before the final images have been displayed.
+  let rendering=Promise.resolve();
+  ws.onopen=()=>el('link').textContent='已连接';
+  ws.onmessage=event=>{
+    rendering=rendering.then(()=>update(ws,JSON.parse(event.data))).catch(()=>ws.close());
+  };
+  ws.onclose=async event=>{
+    if (event.code===4001) return location.replace('/');
+    setStatus('offline','已断开');
+    el('link').textContent='重连中';
+    el('feedback').textContent='正在重新连接，不会重发动作';
+    // A tab can miss the return to task selection while disconnected.
+    try {
+      const page=await fetch('/',{method:'HEAD'});
+      if (page.headers.get('X-BenchDive-Page')==='briefing') return location.replace('/');
+    } catch {}
+    setTimeout(connect,1500);
+  };
+}
+window.onpageshow=e=>{if(e.persisted) location.replace('/')};
+connect();
+</script>
+</html>

@@ -188,6 +188,13 @@ def schedule(task="all", seed=0, groups=1, shard=(0, 1), case_key=None):
     part, total = shard
     if seed < 0 or groups <= 0 or not (0 <= part < total):
         raise ValueError("Expected seed >= 0, groups > 0 and 0 <= shard index < count")
+    if task == "tutorials":
+        if DATA_VERSION != 3 or seed or groups != 1 or case_key:
+            raise ValueError("tutorials uses fixed v3 training layouts, without --seed or --case")
+        # A varies only the centre of mass. B varies only the requested outcome.
+        demos = [scene(c, A_SEEDS[0]) for c in cases("A")]
+        demos += [scene(Case("B", -1, 1, drop), B_SEEDS[0]) for drop in (False, True)]
+        return demos[part::total]
     if task == "ab20":
         if DATA_VERSION != 3 or seed != 1000 or groups != 1 or case_key:
             raise ValueError("ab20 uses v3 with --seed 1000 and one group, without --case.")

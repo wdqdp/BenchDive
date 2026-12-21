@@ -28,6 +28,23 @@ def parser():
     commands.add_parser("doctor", help="inspect the environment, no simulator launch")
     link = commands.add_parser("connect", help="check HTTP and WebSocket over SSH, without simulation")
     link.add_argument("--port", type=int, default=8765, help="server loopback port (default 8765)")
+    control = commands.add_parser("control", help="control one simulated Panda scene in the browser")
+    control.add_argument("--port", type=int, default=18766)
+    control.add_argument("--gpu", type=int, default=0)
+    control.add_argument("--task", choices=TASKS, default="A")
+    control.add_argument("--seed", type=int, default=0)
+    control.add_argument("--case", help="one case key, otherwise select randomly within the task")
+    tutorials = commands.add_parser("tutorials", help="verify and render three A lessons and both B goals")
+    tutorials.add_argument("--input", type=Path, default=Path("data/tutorials"))
+    study = commands.add_parser("study", help="choose a teaching mode and task A, B or C in the browser")
+    study.add_argument("--mode", choices=("text", "video", "both"), default="text",
+                       help="initial homepage selection, changeable in the browser")
+    study.add_argument("--trials", type=int, default=3, help="trials per task selection (default 3)")
+    study.add_argument("--order-seed", type=int, help="replay the same draw for each task across modes")
+    study.add_argument("--port", type=int, default=18772)
+    study.add_argument("--gpu", type=int, default=0)
+    study.add_argument("--output", type=Path, default=Path("data/studies"))
+    study.add_argument("--tutorials", type=Path, default=Path("data/tutorials"))
     export = commands.add_parser("assets", help="export the 250 mm USD assets without simulation")
     export.add_argument("--dest", default="assets/shelf-250")
     metrics = commands.add_parser("metrics", help="score paired trials across evaluation reports")
@@ -47,7 +64,7 @@ def parser():
         ("preview", "render MP4 previews offline from public HDF5 streams"),
     ]:
         sub = commands.add_parser(cmd, help=help_text)
-        choices = (*TASKS, "train", "train104", "all")
+        choices = (*TASKS, "train", "train104", "all", "tutorials")
         if cmd in ("evaluate", "plan"):
             choices += ("ab20",)
         # Archived C can still be selected for offline inspection or replay.
@@ -58,7 +75,7 @@ def parser():
         sub.add_argument("--groups", type=int, default=1, help="number of complete groups")
         sub.add_argument("--case", help="single case key as printed by plan")
         sub.add_argument("--shard", type=shard, default=(0, 1), help="zero-based part/count")
-        sub.add_argument("--output", help="dataset root (train104: data/shelf104)")
+        sub.add_argument("--output", help="dataset root (train104: data/shelf104, tutorials: data/tutorials)")
         if cmd in ("collect", "evaluate"):
             sub.add_argument("--gpu", type=int, help="physical GPU ordinal")
             sub.add_argument("--mass-g", type=int,
@@ -109,14 +126,15 @@ def dataset_root(args):
     writing = args.command == "collect"
     reading = args.command in ("verify", "preview", "probe", "overview") or (
         args.command == "evaluate" and args.policy == "replay")
-    fixed = getattr(args, "task", None) == "train104"
+    task = getattr(args, "task", None)
+    fixed = {"train104": "data/shelf104", "tutorials": "data/tutorials"}.get(task)
     default_g = DEFAULT_MASS_G
     requested = getattr(args, "mass_g", None)
     if requested is not None and requested <= 0:
         raise ValueError("--mass-g must be positive")
     if fixed and requested not in (None, default_g):
-        raise ValueError("train104 requires 600 g cargo")
-    current = Path("data/shelf104" if fixed else f"data/demos-v3-{requested or default_g}g")
+        raise ValueError(f"{task} requires {default_g} g cargo")
+    current = Path(fixed or f"data/demos-v3-{requested or default_g}g")
     root = Path(args.output) if args.output else current
     mass_g = requested or default_g
     if reading or writing:
@@ -138,8 +156,8 @@ def dataset_root(args):
                 if writing:
                     raise ValueError(f"{root} contains v2 recordings. Select a separate v3 output.")
                 os.environ["MYBENCH_ARCHIVE_V2"] = "1"
-            if fixed and mass_g != 600:
-                raise ValueError("train104 requires 600 g cargo")
+            if fixed and mass_g != default_g:
+                raise ValueError(f"{task} requires {default_g} g cargo")
     if hasattr(args, "mass_g"):
         args.mass_g = mass_g
     if getattr(args, "task", None) == "C" and os.environ.get("MYBENCH_ARCHIVE_V1") != "1":
@@ -157,6 +175,39 @@ def main():
         try:
             serve(args.port)
         except (ValueError, OSError) as exc:
+            p.error(str(exc))
+        return 0
+    if args.command == "tutorials":
+        from .tutorials import render_tutorials
+        try:
+            render_tutorials(args.input)
+        except (ValueError, OSError) as exc:
+            p.error(str(exc))
+        return 0
+    if args.command in ("control", "study"):
+        import secrets
+        from .control_web import serve_control
+        from .protocol import schedule
+
+        if not 1 <= args.port <= 65535 or args.gpu < 0:
+            p.error("Expected port 1..65535 and a nonnegative GPU ordinal")
+        try:
+            if not Path("/dev/nvidiactl").exists():
+                p.error("Isaac Sim needs a GPU session with /dev/nvidia* visible")
+            if args.command == "study":
+                from .study import Briefing
+                from .tutorials import checked_videos
+                try:
+                    videos = checked_videos(args.tutorials)
+                except (ValueError, OSError) as exc:
+                    print(f"[BenchDive] Video modes unavailable: {exc}", file=sys.stderr)
+                    videos = ()
+                menu = Briefing(args.output, videos, args.order_seed, args.mode, args.trials)
+                serve_control(args.port, args.gpu, briefing=menu)
+            else:
+                layout = secrets.choice(schedule(args.task, args.seed, case_key=args.case))
+                serve_control(args.port, args.gpu, layout)
+        except (ValueError, OSError, RuntimeError) as exc:
             p.error(str(exc))
         return 0
     if args.command == "assets":

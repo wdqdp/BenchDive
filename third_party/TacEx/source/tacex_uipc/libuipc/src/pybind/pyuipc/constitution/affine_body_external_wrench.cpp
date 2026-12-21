@@ -1,4 +1,5 @@
 #include <pyuipc/pyuipc.h>
+#include <pyuipc/common/json.h>
 #include <uipc/constitution/affine_body_external_wrench.h>
 #include <pyuipc/as_numpy.h>
 #include <pybind11/eigen.h>

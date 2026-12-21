@@ -20,6 +20,10 @@ for name, expected in {"isaacsim":"5.1.0.0","isaaclab":"2.3.0","pyuipc":"0.9.0",
     if installed!=expected:
         sys.exit(f"Expected {name} {expected}")
 import torch, torch_scatter, uipc, wildmeshing, cv2, h5py, aiohttp
+# Some older 0.9.0 binaries lack the state accessors used by the bundled TacEx.
+from uipc.core import AffineBodyStateAccessorFeature, FiniteElementStateAccessorFeature
+from uipc.constitution import AffineBodyExternalWrench
+AffineBodyExternalWrench(AffineBodyExternalWrench.default_config())
 if not torch.cuda.is_available():
     sys.exit("No visible CUDA device")
 x=torch.tensor([1.,2.,3.],device="cuda")

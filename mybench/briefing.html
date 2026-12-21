@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>BenchDive · 选择任务</title>
+<style>
+*{box-sizing:border-box}
+:root{color:#153538;background:#f2f6f5;--green:#087866;--line:#d7e4e1;font:16px/1.5 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif}
+body{margin:0 auto;width:min(1100px,92%);padding:clamp(18px,4vh,52px) 0}
+header,label,legend,.go{display:flex;align-items:center}
+header{justify-content:space-between;border-bottom:1px solid var(--line);padding-bottom:18px;color:#587375;font-size:14px}
+strong{font-size:23px;color:#153538;letter-spacing:-.7px}
+strong:before{content:"";display:inline-block;width:15px;height:15px;border:5px solid var(--green);border-top-color:transparent;transform:rotate(-45deg);border-radius:45%;vertical-align:-4px;margin-right:10px}
+fieldset{margin:clamp(22px,5vh,54px) 0 0;padding:0;border:0;min-width:0}
+legend{padding:0;gap:12px;font-size:clamp(20px,2vw,25px);font-weight:650;margin-bottom:16px}
+legend span{font-size:14px;letter-spacing:1px;color:var(--green);border-radius:7px;background:#dceee9;padding:4px 7px}
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:clamp(12px,2vw,24px)}
+label,button{color:inherit;background:white;cursor:pointer;border:1px solid var(--line);border-radius:15px;transition:border-color .15s,box-shadow .15s}
+label{gap:12px;font-size:17px;font-weight:560;padding:clamp(15px,2.6vh,24px) 6%}
+input{accent-color:var(--green);height:19px;width:19px;margin:0 0 0 auto;order:2}
+label svg{width:24px;height:24px;stroke:currentColor;stroke-width:1.65;stroke-linecap:round;stroke-linejoin:round;fill:none}
+label:has(:checked){color:#075f52;background:#e3f5ef;border-color:var(--green);box-shadow:inset 0 0 0 1px var(--green)}
+label:has(:disabled){opacity:.5;cursor:default}
+label:hover,button:hover{border-color:var(--green)}
+button{font:inherit;text-align:left;overflow:hidden;position:relative;padding:0;box-shadow:0 4px 8px #15353805}
+button:hover{box-shadow:0 6px 18px #15353810}
+button:focus-visible,label:has(:focus-visible){outline:3px solid #e7a83b;outline-offset:3px}
+button svg{width:100%;height:clamp(115px,21vh,205px);display:block;background:#e5eeef}
+button:nth-child(2) svg{background:#e3efea}
+button:nth-child(3) svg{background:#e7ecf3}
+.go{padding:18px 7%;justify-content:space-between}
+b{font-size:21px}
+small{display:block;margin-top:4px;font-size:15px;color:#526b6d}
+i{background:#e3f5ef;border-radius:50%;padding:9px;line-height:20px;font-size:21px;font-style:normal;color:var(--green)}
+button:hover i{background:var(--green);color:white}
+p{font-size:14px;color:#526b6d;margin:16px 0}
+@media(max-width:745px){
+  .grid{grid-template-columns:1fr;gap:10px}
+  label{padding:12px 18px}
+  button{display:flex;align-items:center}
+  button svg{width:30%;height:96px}
+  .go{flex:1;padding:10px 4%}b{font-size:18px}small{font-size:13px}i{padding:5px}
+  fieldset{margin-top:20px}legend{margin-bottom:10px}
+}
+</style>
+<header><strong>BenchDive</strong><span>机械臂操作测试</span></header>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <g id="block">
+      <path fill="#166782" d="M0 0h130v23H0z"/>
+      <path fill="#4298ad" d="M0 0l17-13h130L130 0z"/>
+      <path fill="#10425b" d="M130 0l17-13v23l-17 13z"/>
+    </g>
+    <g id="stripe" fill="#ffbe42"><path d="M0 0h8v23H0z"/><path fill="#ffda75" d="M0 0l17-13h8L8 0z"/></g>
+    <g id="rack">
+      <ellipse cx="165" cy="144" rx="108" ry="7" fill="#17363e" opacity=".07"/>
+      <path d="M145 91h13v51h-13zM225 91h13v51h-13z" fill="#425a65"/>
+      <path d="M134 85l30-22h91l-30 22z" fill="#8ea6ad"/>
+      <path d="M134 85h91v11h-91z" fill="#536c76"/>
+      <path d="M225 85l30-22v11l-30 22z" fill="#324d57"/>
+      <path d="M220 85V61l30-22v24z" fill="#63818c"/>
+      <path d="M220 85V61h5v24zM225 61l30-22v24l-30 22z" fill="#304955"/>
+      <use href="#block" x="91" y="39"/>
+    </g>
+  </defs>
+</svg>
+<main>
+<form action="/choose" method="post" autocomplete="off">
+<input type="hidden" name="token" value="{{token}}">
+<fieldset>
+<legend><span>01</span>选择测试模式</legend>
+<div class="grid">
+<label><input name="mode" value="text" type="radio" required><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="2.5" width="16" height="19" rx="3"/><path d="M8 8h8M8 12h8M8 16h5"/></svg>仅文字</label>
+<label><input name="mode" value="video" type="radio" {{unavailable}}><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="4" width="20" height="16" rx="3"/><path d="M10 8.5l5 3.5-5 3.5z"/></svg>仅演示视频</label>
+<label><input name="mode" value="both" type="radio" {{unavailable}}><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="2" width="20" height="13" rx="3"/><path d="M10 5.5l5 3-5 3zM3 19h18M3 22h12"/></svg>文字和视频</label>
+</div>
+<p {{notice}}>演示视频尚未就绪，当前可使用文字模式。</p>
+</fieldset>
+<fieldset>
+<legend><span>02</span>选择任务</legend>
+<div class="grid">
+<button name="task" value="A">
+<svg viewBox="0 0 320 170" aria-hidden="true">
+  <ellipse cx="155" cy="141" rx="95" ry="7" fill="#17363e" opacity=".07"/>
+  <g transform="translate(27 46) scale(.56)">
+    <use href="#block"/><use href="#stripe" x="61"/>
+    <use href="#block" x="165"/><use href="#stripe" x="275"/>
+    <use href="#block" x="330"/><use href="#stripe" x="342"/>
+  </g>
+  <use href="#block" x="85" y="110"/>
+</svg>
+<span class="go"><span><b>任务 A</b><small>重心匹配</small></span><i aria-hidden="true">→</i></span>
+</button>
+<button name="task" value="B">
+<svg viewBox="0 0 320 170" aria-hidden="true"><use href="#rack"/><use href="#stripe" x="152" y="39"/></svg>
+<span class="go"><span><b>任务 B</b><small>带标记货物上架</small></span><i aria-hidden="true">→</i></span>
+</button>
+<button name="task" value="C">
+<svg viewBox="0 0 320 170" aria-hidden="true"><use href="#rack"/></svg>
+<span class="go"><span><b>任务 C</b><small>无标记货物上架 · 组合任务</small></span><i aria-hidden="true">→</i></span>
+</button>
+</div>
+</fieldset>
+</form>
+<p>所选任务每轮测试 {{trials}} 次，每次随机初始化场景。每次提交后自动保存，整轮结束后可重新选择任务。</p>
+</main>
+<script>window.onpageshow=e=>{if(e.persisted) location.replace('/')};</script>
+</html>

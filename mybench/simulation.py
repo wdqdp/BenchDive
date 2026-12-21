@@ -17,7 +17,7 @@ from .geometry import (CARGO_COLOR, HEIGHT, MARK_COLOR, MARK_LENGTH,
                        SHELF_COLOR, TABLE, WIDTH, box, write_usda)
 from .judge import judge, trace_arrays
 from .markers import MarkerTracks
-from .motion import HZ, OPEN, STEP, QMIN, QMAX, panda
+from .motion import HOME, HZ, OPEN, STEP, QMIN, QMAX, panda
 from .protocol import (COMS, COM_OFFSET, LENGTH, SHELF_SIZE, SHELF_TOP,
                        Scene, assets)
 
@@ -77,7 +77,7 @@ class Task(BaseTask):
 
     def load_robot_and_sensors(self, cfg, mode="collect"):
         cfg = super().load_robot_and_sensors(cfg, mode)
-        home = panda(0.35, 0, 0.115, np.pi/2, OPEN)
+        home = panda(*HOME)
         for j, value in enumerate(home[:7], start=1):
             cfg.robot.robot.init_state.joint_pos[f"panda_joint{j}"] = float(value)
         cfg.robot.robot.init_state.joint_pos["panda_finger.*"] = OPEN

@@ -10,6 +10,7 @@ from .protocol import DATA_VERSION, Scene, assets
 HZ = 120
 STEP = 4  # 30 Hz control, 120 Hz physics
 OPEN = 0.031
+HOME = (0.35, 0., 0.115, m.pi / 2, OPEN)
 HAND_TO_PAD = 0.131
 QMIN = np.array([-2.897, -1.762, -2.897, -3.071, -2.897, -0.017, -2.897, 0])
 QMAX = np.array([2.897, 1.762, 2.897, -0.070, 2.897, 3.752, 2.897, 0.039])
@@ -66,13 +67,18 @@ def _panda_frames(q, tool):
     return p, r, np.concatenate((linear, axes), axis=2).transpose(0, 2, 1)
 
 
-def _level_wrist(q, roll, grasp_z):
+def _level_wrist(q, roll, grasp_z, heading=None):
     """Tilt about the cargo center, without moving the nominal placement."""
     tool = .107 + HAND_TO_PAD + grasp_z
     goal, rotation, _ = _panda_frames(q, tool)
     c, s = np.cos(roll), np.sin(roll)
     z, one = np.zeros_like(c), np.ones_like(c)
     rx = np.array([[one, z, z], [z, c, -s], [z, s, c]]).transpose(2, 0, 1)
+    if heading is not None:
+        # Manual tilt follows the wrist. Yaw still rotates about world Z.
+        c, s = np.cos(heading), np.sin(heading)
+        rz = np.array([[c, -s, z], [s, c, z], [z, z, one]]).transpose(2, 0, 1)
+        rx = rz @ rx @ rz.transpose(0, 2, 1)
     desired = rx @ rotation
     for _ in range(5):
         p, r, jac = _panda_frames(q, tool)
@@ -84,6 +90,28 @@ def _level_wrist(q, roll, grasp_z):
         jt = jac.transpose(0, 2, 1)
         q[:, :7] += (jt @ np.linalg.solve(jac @ jt, error[..., None]))[..., 0]
     raise ValueError("Wrist leveling IK did not converge")
+
+
+def cartesian_path(pose, dest, last, frames, roll, end_roll, grasp_z, *, wrist_relative=False):
+    """Plan and validate the entire path before executing any step."""
+    for _ in range(6):
+        t = np.arange(1, frames * STEP + 1) / (frames * STEP)
+        # Minimum-jerk interpolation.
+        w = t**3 * (10.0 + t * (-15.0 + 6.0 * t))
+        p = pose + w[:, None] * (dest - pose)
+        qs = np.array([panda(*target) for target in p])
+        if roll or end_roll:
+            heading = p[:, 3] - m.pi/2 if wrist_relative else None
+            qs = _level_wrist(qs, roll + w*(end_roll-roll), grasp_z, heading)
+            if not ((qs >= QMIN) & (qs <= QMAX)).all():
+                raise ValueError("Leveled wrist outside joint limits")
+        rate = np.max(np.abs(np.diff(qs, axis=0, prepend=last[None])) * HZ / VMAX)
+        if rate <= 1.00001:
+            return qs
+        frames = m.ceil(frames * rate)
+        if frames > 10 * HZ // STEP:
+            break
+    raise ValueError("Unable to satisfy joint velocity limits")
 
 
 def plan(scene: Scene, *, turn=None, grip=0.0135, grasp_z=-0.0128, place_bias=0.0,
@@ -98,7 +126,7 @@ def plan(scene: Scene, *, turn=None, grip=0.0135, grasp_z=-0.0128, place_bias=0.
     x, y, z = scene.pick
     tx, ty, tz = scene.target
     yaw = m.pi / 2
-    pose = np.array([0.35, 0., 0.115, yaw, OPEN])
+    pose = np.array(HOME)
     start = panda(*pose)
     path, phases = [], []
 
@@ -111,21 +139,9 @@ def plan(scene: Scene, *, turn=None, grip=0.0135, grasp_z=-0.0128, place_bias=0.
         dest = pose.copy()
         for k, v in kw.items():
             dest[('x', 'y', 'z', 'yaw', 'grip').index(k)] = v
-        while True:
-            t = np.arange(1, frames * STEP + 1) / (frames * STEP)
-            # Minimum-jerk interpolation.
-            w = t**3 * (10.0 + t * (-15.0 + 6.0 * t))
-            p = pose + w[:, None] * (dest - pose)
-            qs = np.array([panda(*target) for target in p])
-            if roll or end_roll:
-                qs = _level_wrist(qs, roll + w*(end_roll-roll), grasp_z)
-                if not ((qs >= QMIN) & (qs <= QMAX)).all():
-                    raise ValueError("Leveled wrist outside joint limits")
-            last = path[-1][-1] if path else start
-            rate = np.max(np.abs(np.diff(qs, axis=0, prepend=last[None])) * HZ / VMAX)
-            if rate <= 1.00001:
-                break
-            frames = m.ceil(frames * rate)
+        last = path[-1][-1] if path else start
+        qs = cartesian_path(pose, dest, last, frames, roll, end_roll, grasp_z)
+        frames = len(qs) // STEP
         pose = dest
         roll = end_roll
         path.append(qs)
